@@ -1,6 +1,6 @@
 # Wiremit Transfers
 
-First version of a transfer service: customers send USD to their saved recipients.
+My First version of a WireMit transfer service: customers send USD to their saved recipients.
 Fee is **3% of the amount, minimum USD 2.00**. The customer pays amount + fee. Amounts must be **USD 10 to 1,000**.
 
 **Stack:** Python 3.12, FastAPI, PostgreSQL 16 (plain SQL, no ORM), plain HTML/CSS/JS, pytest, Docker Compose, GitHub Actions.
@@ -74,11 +74,10 @@ Errors look like `{"error": "Recipient 3 does not belong to customer 1."}`.
 
 ## Where I focused and why
 
-<!-- Rewrite this in your own words before submitting. -->
+I wanted to make sure the database itself could catch invalid data instead of relying entirely on the API to get everything right. I used CHECK constraints to validate transfer statuses, enforce the USD 10 to 1,000 transfer limits, and make sure the total amount always matches the transfer amount plus the fee.
 
-**Data and web.**
-
-- **Data:** the database enforces the rules itself: `CHECK`s on status, amount range and `total = amount + fee`, and a composite foreign key `(recipient_id, customer_id)` so a transfer can't use another customer's recipient even if the API had a bug. The partial index on PENDING rows serves the "stuck transfers" query. The queries are tested against known seed data.
+I also added a composite foreign key using `recipient_id` and `customer_id` to ensure that customers can only send money to their own saved recipients. To make it easier to identify transfers that are still pending, I added a partial index on PENDING transfers. Finally, I ran all three report queries against the sample data to check that they returned the expected results.
+The database enforces the rules itself: `CHECK`s on status, amount range and `total = amount + fee`, and a composite foreign key `(recipient_id, customer_id)` so a transfer can't use another customer's recipient even if the API had a bug. The partial index on PENDING rows serves the "stuck transfers" query. The queries are tested against known seed data.
 - **Web:** one page to pick a customer, send money, filter their transfers and cancel pending ones. Errors from the API are shown as-is, and API text is inserted with `textContent` so names can't inject HTML.
 
 ## Decisions and assumptions
