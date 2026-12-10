@@ -1,0 +1,19 @@
+[project]
+name = "wiremit-transfers"
+version = "1.0.0"
+description = "Wiremit transfers service (Graduate Trainee take-home practical)"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = ["ignore::DeprecationWarning:starlette.*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# B008: FastAPI's Query()/Path() defaults are idiomatic.
+ignore = ["B008"]
