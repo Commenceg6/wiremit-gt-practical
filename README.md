@@ -4,167 +4,163 @@ A first-version USD transfer service developed for the Wiremit Graduate Trainee 
 
 The application allows customers to send money to their saved recipients, calculates transfer fees, and tracks transfers through their lifecycle.
 
-Built with Python, FastAPI, PostgreSQL, plain SQL, HTML, CSS, JavaScript, Docker Compose, and pytest.
+Technology stack: Python 3.12, FastAPI, PostgreSQL 16, plain SQL, HTML, CSS, JavaScript, pytest, Docker Compose and GitHub Actions.
 
-My primary focus was database engineering, particularly relational database design, data integrity, SQL reporting, and enforcing financial business rules at the database level.
+Primary focus: Database engineering, relational database design, data integrity and SQL reporting.
 
 ⸻
 
-1. Business rules
+1. Business requirements
 
-The service implements the following transfer requirements:
+The service implements the following financial rules:
 
-* Currency: USD
-* Minimum transfer: $10.00
-* Maximum transfer: $1,000.00
-* Transfer fee: 3% of the transfer amount
-* Minimum fee: $2.00
-* Total payable: Transfer amount + fee
-* Initial transfer status: PENDING
+Requirement	Rule
+Currency	USD
+Minimum transfer	$10.00
+Maximum transfer	$1,000.00
+Transfer fee	3% of the transfer amount
+Minimum fee	$2.00
+Total payable	Transfer amount + fee
+Initial status	PENDING
+Permitted statuses	PENDING, PAID, FAILED, CANCELLED
 
-Supported transfer statuses:
-
-* PENDING
-* PAID
-* FAILED
-* CANCELLED
-
-For example, a customer sending $100 pays a $3 transfer fee, resulting in a total payable amount of $103.
+For example, a customer sending $100 pays a $3 fee, resulting in a total payable amount of $103.
 
 ⸻
 
 2. Database design
 
-The database is built around three core relational entities:
+The database uses three core relational tables:
 
-Customers
-
-Stores customer information and identifies individuals using the service.
-
-Recipients
-
-Stores beneficiaries saved by customers. Each recipient belongs to one customer.
-
-Transfers
-
-Stores the financial details and status of each transaction, linking the customer initiating the transfer to the intended recipient.
+Table	Responsibility
+customers	Stores customer information.
+recipients	Stores beneficiaries saved by customers.
+transfers	Records transactions, including the customer, recipient, amount, fee, total, status and timestamps.
 
 Entity relationships
 
-The database uses one-to-many relationships:
+The database uses one-to-many relationships between its three core tables.
 
-Customers → Recipients
+                    CUSTOMERS
+                    /       \
+                   /         \
+                  1           1
+                  |           |
+                MANY        MANY
+                  |           |
+             RECIPIENTS   TRANSFERS
+                  |
+                  1
+                  |
+                 MANY
+                  |
+              TRANSFERS
 
-One customer can have multiple saved recipients, but each recipient belongs to one customer.
+Parent table	Related table	Relationship	Explanation
+customers	recipients	One-to-many	A customer can save multiple recipients.
+customers	transfers	One-to-many	A customer can initiate multiple transfers.
+recipients	transfers	One-to-many	A recipient can receive multiple transfers over time.
 
-Customers → Transfers
+Each recipient belongs to one customer, and each transfer references one customer and one recipient.
 
-One customer can initiate multiple transfers, but each transfer belongs to one customer.
+Table structure
 
-Recipients → Transfers
+Customers
 
-One recipient can receive multiple transfers over time, while each transfer references one recipient.
+Stores the identity and contact information of each customer.
 
-Relationship summary
+Column	Data type	Purpose
+id	BIGINT	Unique customer identifier and primary key
+full_name	TEXT	Customer’s full name
+email	TEXT	Customer email address
+phone	TEXT	Customer contact number
+created_at	TIMESTAMPTZ	Record creation timestamp
 
-CUSTOMERS
-   |
-   | 1 : Many
-   |
-   +---------------- RECIPIENTS
-   |                       |
-   |                       | 1 : Many
-   |                       |
-   +---------------- TRANSFERS
+Recipients
 
-The important part of this design is that a transfer must reference a recipient belonging to the same customer initiating the transaction.
+Stores beneficiaries saved by customers.
 
-Database structure
+Column	Data type	Purpose
+id	BIGINT	Unique recipient identifier and primary key
+customer_id	BIGINT	References the customer who owns the recipient
+full_name	TEXT	Recipient’s full name
+phone	TEXT	Recipient contact number
+country_code	CHAR(2)	Recipient’s country code
+created_at	TIMESTAMPTZ	Record creation timestamp
 
-The schema is implemented in three SQL files:
+Transfers
 
-* db/schema.sql – defines the database tables, relationships, constraints, and indexes.
-* db/seed.sql – inserts sample customers, recipients, and transfers.
-* db/queries.sql – contains the three operational reporting queries.
+Stores the financial and operational details of each transaction.
 
-Data integrity decisions
+Column	Data type	Purpose
+id	BIGINT	Unique transfer identifier and primary key
+customer_id	BIGINT	Customer initiating the transfer
+recipient_id	BIGINT	Intended recipient
+amount	NUMERIC(12,2)	Transfer amount
+fee	NUMERIC(12,2)	Calculated transfer fee
+total	NUMERIC(12,2)	Amount plus fee
+status	TEXT	Current transfer status
+created_at	TIMESTAMPTZ	Transfer creation timestamp
+updated_at	TIMESTAMPTZ	Last update timestamp
 
-I wanted the database to do more than store records. It needed to reject invalid data even if an application-level validation rule was missed.
+Data integrity and constraints
 
-1. Composite foreign key for recipient ownership
+An important design decision was to make PostgreSQL responsible for enforcing critical business rules, rather than relying exclusively on API validation.
 
-A transfer references both recipient_id and customer_id when validating the recipient relationship.
+Database mechanism	Rule enforced
+Primary keys	Every record has a unique identifier.
+Foreign keys	Referenced customers and recipients must exist.
+Composite foreign key	A transfer can only use a recipient belonging to the same customer.
+Unique email index	Customer email addresses must be unique regardless of letter casing.
+Amount CHECK constraint	Transfer amount must be between USD 10.00 and USD 1,000.00.
+Fee CHECK constraint	Transfer fee must be at least USD 2.00.
+Total CHECK constraint	total must equal amount + fee.
+Status CHECK constraint	Only the four permitted transfer statuses are accepted.
+
+Composite foreign key for recipient ownership
+
+The most important relational integrity decision is the composite foreign key between transfers and recipients.
 
 FOREIGN KEY (recipient_id, customer_id)
 REFERENCES recipients (id, customer_id)
 
-This prevents a customer from initiating a transfer using another customer’s saved recipient.
+This ensures that the recipient belongs to the customer initiating the transfer.
 
-A foreign key on recipient_id alone would confirm that the recipient exists, but would not enforce ownership.
+A foreign key on recipient_id alone would only confirm that the recipient exists. It would not prevent one customer from using another customer’s saved recipient.
 
-2. Financial validation
+Monetary precision
 
-PostgreSQL CHECK constraints enforce important financial rules:
-
-* Transfer amounts must be between USD 10.00 and USD 1,000.00.
-* Fees must be at least USD 2.00.
-* The total must equal amount + fee.
-* Transfer status must be one of the four permitted values.
-
-3. Monetary precision
-
-Financial values use PostgreSQL NUMERIC(12,2) rather than floating-point types.
-
-This avoids binary floating-point precision problems when storing monetary values.
+Financial values use PostgreSQL NUMERIC(12,2) instead of floating-point types. This avoids binary floating-point precision problems when storing monetary amounts.
 
 The Python implementation also uses Decimal for fee calculations.
 
-4. Indexing strategy
+Indexing strategy
 
-The schema includes indexes designed around common application and reporting operations:
+Indexes were selected based on the application’s common lookup and reporting operations.
 
-* A unique index on LOWER(email) to prevent duplicate customer email addresses regardless of letter casing.
-* A composite index on (customer_id, created_at DESC) to support retrieving a customer’s newest transfers.
-* A partial index on pending transfers to support identifying outstanding transactions.
+Index	Definition	Purpose
+customers_email_unique	LOWER(email)	Enforces case-insensitive email uniqueness.
+transfers_customer_created_idx	(customer_id, created_at DESC)	Supports retrieving a customer’s newest transfers.
+transfers_pending_idx	created_at WHERE status = 'PENDING'	Supports identifying outstanding pending transfers.
 
-The partial index only includes records with PENDING status, keeping it focused on the records needed for outstanding-transfer reporting.
+The pending-transfers index is a partial index. It only includes records with PENDING status, keeping the index focused on outstanding transactions.
 
 ⸻
 
 3. SQL reporting
 
-The reporting queries are implemented in db/queries.sql.
+The three reporting queries are implemented in db/queries.sql.
 
-The three queries address operational reporting requirements.
+Query	Purpose	Key implementation
+Outstanding transfers	Identifies pending transfers older than one hour, including customer and recipient names.	Filters PENDING records and orders them oldest first.
+Monthly customer totals	Calculates transfer amounts and fees per customer for the current month.	Uses Harare calendar time, includes PAID and PENDING, and orders by transfer amount descending.
+Customers without transfers	Identifies customers who have never initiated a transfer.	Uses NOT EXISTS to check for the absence of related transfers.
 
-Query 1: Outstanding transfers
-
-Identifies transfers that have remained in PENDING status for more than one hour.
-
-The results include customer and recipient information and are ordered from the oldest pending transfer to the newest.
-
-This makes it easier to identify transactions that may require operational attention.
-
-Query 2: Monthly customer totals
-
-Calculates monthly transfer amounts and fees for each customer.
-
-The query:
-
-* Uses the calendar month in the Africa/Harare timezone.
-* Includes PAID and PENDING transfers.
-* Excludes FAILED and CANCELLED transfers.
-* Orders customers by transfer amount in descending order.
-
-Query 3: Customers who have never sent a transfer
-
-Identifies customers who have no associated transfer records.
-
-The query uses NOT EXISTS to check whether a customer has initiated any transfers.
+The monthly report excludes FAILED and CANCELLED transfers because they do not represent completed or pending transfer activity.
 
 Running the reporting queries
 
-After starting the application, run:
+After starting the application, execute:
 
 docker compose exec db psql -U wiremit -d wiremit -f /queries/queries.sql
 
@@ -172,34 +168,18 @@ docker compose exec db psql -U wiremit -d wiremit -f /queries/queries.sql
 
 4. Technology stack
 
-Backend
+Component	Technology	Purpose
+Backend	Python 3.12	Application logic
+API framework	FastAPI	REST API implementation
+Database	PostgreSQL 16	Relational data storage
+Database access	Psycopg and plain SQL	Database operations
+Frontend	HTML, CSS and JavaScript	User interface
+Testing	pytest	Automated testing
+Containerization	Docker	Application packaging
+Orchestration	Docker Compose	API and database services
+CI	GitHub Actions	Automated checks
 
-* Python 3.12
-* FastAPI
-
-Database
-
-* PostgreSQL 16
-* Plain SQL
-* Psycopg
-
-Frontend
-
-* HTML
-* CSS
-* JavaScript
-
-Testing
-
-* pytest
-
-Infrastructure and automation
-
-* Docker
-* Docker Compose
-* GitHub Actions
-
-The project uses plain SQL rather than an ORM. This keeps database operations explicit and makes the schema, constraints, relationships, and reporting queries easier to inspect.
+The project uses plain SQL instead of an ORM. This keeps database operations explicit and makes the schema, constraints, relationships and reporting queries easier to inspect.
 
 ⸻
 
@@ -233,11 +213,12 @@ Docker Compose starts the API and PostgreSQL database.
 
 On the first database initialization, PostgreSQL loads the schema and sample records.
 
-Once the services are running, access:
+Once the services are running:
 
-* Web interface: http://localhost:8000
-* API documentation: http://localhost:8000/docs
-* Health endpoint: http://localhost:8000/health
+Resource	Address
+Web interface	http://localhost:8000
+API documentation	http://localhost:8000/docs
+Health endpoint	http://localhost:8000/health
 
 Resetting the database
 
@@ -254,21 +235,20 @@ Warning: The -v option deletes the database volume and all data stored in it.
 
 The service exposes the following endpoints:
 
-Health check
-
-GET /health
-
-Checks API availability and database connectivity.
-
-Returns HTTP 200 when healthy and 503 when the database is unavailable.
+Method	Endpoint	Success response	Error responses
+GET	/health	200	503 if database is unavailable
+POST	/transfers	201	400 for invalid input
+GET	/transfers/{id}	200	404 if not found
+PATCH	/transfers/{id}/cancel	200	404 if not found; 409 if not pending
+GET	/customers/{id}/transfers	200, newest first	400 for invalid status; 404 if customer not found
+GET	/customers	200	—
+GET	/customers/{id}/recipients	200	—
 
 Create a transfer
 
 POST /transfers
 
-Creates a new transfer after validating the customer, recipient ownership, and transfer amount.
-
-A successful request returns HTTP 201.
+Creates a transfer after validating the customer, recipient ownership and transfer amount.
 
 Example:
 
@@ -276,53 +256,41 @@ curl -X POST localhost:8000/transfers \
   -H 'Content-Type: application/json' \
   -d '{"customerId": 1, "recipientId": 1, "amount": 100}'
 
+A successful request returns HTTP 201 and creates a transfer with PENDING status.
+
+Test recipient ownership validation
+
+The following example attempts to use recipient 3 with customer 1. In the sample data, recipient 3 belongs to customer 2.
+
+curl -X POST localhost:8000/transfers \
+  -H 'Content-Type: application/json' \
+  -d '{"customerId": 1, "recipientId": 3, "amount": 50}'
+
+The API rejects the request with HTTP 400.
+
 Retrieve a transfer
 
 GET /transfers/{id}
 
-Retrieves an individual transfer by its ID.
-
-Returns 404 if the transfer does not exist.
-
 curl localhost:8000/transfers/1
+
+Returns HTTP 404 if the requested transfer does not exist.
 
 Cancel a transfer
 
 PATCH /transfers/{id}/cancel
 
-Cancels a transfer only when its current status is PENDING.
-
-Returns 409 if the transfer cannot be cancelled because it is no longer pending.
-
 curl -X PATCH localhost:8000/transfers/2/cancel
 
-Retrieve customer transfers
+Only transfers with PENDING status can be cancelled. Attempting to cancel a transfer in another status returns HTTP 409.
+
+Filter customer transfers
 
 GET /customers/{id}/transfers
 
-Retrieves a customer’s transfers in newest-first order.
-
-Supports an optional status filter.
+The endpoint supports an optional status filter and returns transfers newest first.
 
 curl 'localhost:8000/customers/1/transfers?status=PENDING'
-
-Additional frontend endpoints
-
-The web interface also uses:
-
-* GET /customers – retrieves customers.
-* GET /customers/{id}/recipients – retrieves a customer’s saved recipients.
-
-Validation and HTTP responses
-
-The API distinguishes between invalid input and missing resources:
-
-* 400 – invalid amount, unknown customer or recipient, recipient ownership violation, or invalid status filter.
-* 404 – requested resource does not exist.
-* 409 – attempt to cancel a transfer that is not pending.
-* 503 – database unavailable during health check.
-
-Validation errors are returned as HTTP 400 rather than FastAPI’s default 422.
 
 ⸻
 
@@ -336,18 +304,17 @@ The implementation uses Python’s Decimal type and rounds monetary values to tw
 
 The original example function contained several issues:
 
-1. 0.3 represents 30%, not 3%. The correct rate is 0.03.
-2. fee == 2 performs a comparison rather than assigning the minimum fee.
-3. round(fee) rounds to whole dollars instead of cents.
-4. Floating-point arithmetic can introduce precision issues when working with monetary values.
-
-The corrected implementation addresses these issues.
+Original issue	Correction
+0.3 represents 30%, not 3%.	Uses 0.03.
+fee == 2 compares values and does not assign the minimum.	Applies the minimum using max(fee, 2.00).
+round(fee) rounds to whole dollars.	Rounds to two decimal places.
+Floating-point values can introduce monetary precision issues.	Uses Decimal and explicit rounding.
 
 ⸻
 
 8. Testing
 
-The project includes 51 automated tests covering fee calculations, API behaviour, database constraints, and SQL reporting queries.
+The project includes 51 automated tests covering fee calculations, API behaviour, database constraints and SQL reporting queries.
 
 The tests run against a real PostgreSQL database rather than relying exclusively on mocked database responses.
 
@@ -367,9 +334,7 @@ pip install -r requirements-dev.txt
 
 Run the test suite:
 
-DB_NAME=wiremit_test DB_USER=wiremit DB_PASSWORD=your_password pytest -v
-
-Replace your_password with the password configured in .env.
+DB_NAME=wiremit_test DB_USER=wiremit DB_PASSWORD=<password-from-.env> pytest -v
 
 Important: The test suite recreates its tables. Always use the dedicated wiremit_test database, never a database containing data you need to preserve.
 
@@ -377,9 +342,7 @@ Important: The test suite recreates its tables. Always use the dedicated wiremit
 
 9. Continuous integration
 
-GitHub Actions is configured in:
-
-.github/workflows/ci.yml
+GitHub Actions is configured in .github/workflows/ci.yml.
 
 The workflow:
 
@@ -395,44 +358,46 @@ This provides automated verification of the application’s build and test proce
 
 10. Project structure
 
-The repository is organized into separate areas for application logic, database resources, testing, and deployment.
+The repository is organized into four main areas.
 
 Application
 
-* app/main.py – API endpoints, request validation, and error handling.
-* app/fees.py – transfer fee calculation.
-* app/web/index.html – web interface structure.
-* app/web/styles.css – frontend styling.
-* app/web/app.js – frontend interactions and API communication.
+Path	Responsibility
+app/main.py	API endpoints, validation and error handling
+app/fees.py	Transfer fee calculation
+app/web/index.html	Web interface structure
+app/web/styles.css	Frontend styling
+app/web/app.js	Frontend interactions and API communication
 
 Database
 
-* db/schema.sql – database tables, relationships, constraints, and indexes.
-* db/seed.sql – sample database records.
-* db/queries.sql – operational reporting queries.
+Path	Responsibility
+db/schema.sql	Database tables, relationships, constraints and indexes
+db/seed.sql	Sample customers, recipients and transfers
+db/queries.sql	Operational SQL reporting queries
 
 Testing and automation
 
-* tests/ – fee, API, database, and reporting tests.
-* .github/workflows/ci.yml – GitHub Actions workflow.
+Path	Responsibility
+tests/	Automated fee, API, database and query tests
+.github/workflows/ci.yml	GitHub Actions workflow
 
 Deployment and configuration
 
-* Dockerfile – API container configuration.
-* docker-compose.yml – API and PostgreSQL orchestration.
-* .env.example – example environment configuration.
-* .dockerignore – files excluded from Docker build context.
-* .gitignore – files excluded from version control.
-* pyproject.toml – project and tool configuration.
-* requirements.txt – application dependencies.
-* requirements-dev.txt – development and testing dependencies.
-* README.md – project documentation.
+Path	Responsibility
+Dockerfile	API container configuration
+docker-compose.yml	API and PostgreSQL orchestration
+.env.example	Example environment configuration
+.dockerignore	Files excluded from Docker build context
+.gitignore	Files excluded from version control
+pyproject.toml	Project and tool configuration
+requirements.txt	Application dependencies
+requirements-dev.txt	Development and testing dependencies
+README.md	Project documentation
 
 ⸻
 
 11. Engineering decisions and trade-offs
-
-A few implementation decisions were made deliberately.
 
 Database-level validation
 
@@ -456,7 +421,7 @@ PostgreSQL NUMERIC(12,2) and Python Decimal are used to preserve monetary precis
 
 Validation and error handling
 
-The implementation distinguishes invalid request data from missing resources. This provides clearer and more predictable API behaviour.
+The implementation distinguishes invalid request data from missing resources. Validation errors return HTTP 400 rather than FastAPI’s default 422.
 
 Reporting timezone
 
@@ -472,11 +437,11 @@ The web interface uses textContent when inserting API-provided text into the pag
 
 Application scope
 
-The web interface provides a customer picker, transfer creation, transfer filtering, and cancellation. Authentication is not implemented because it was outside the scope of this first-version assessment.
+The web interface provides a customer picker, transfer creation, transfer filtering and cancellation. Authentication is not implemented because it was outside the scope of this first-version assessment.
 
 ⸻
 
-12. What I would improve next
+12. Future improvements
 
 Given more development time, I would prioritize:
 
