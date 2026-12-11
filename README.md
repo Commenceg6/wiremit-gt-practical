@@ -340,28 +340,46 @@ The workflow runs linting and automated tests, builds the Docker images, starts 
 
 This provides an automated check that the application remains buildable and that its tests pass.
 
-Project structure
 
-The repository follows a modular structure that separates application logic, database resources, automated tests, and deployment configuration.
+## Project structure
 
-Path	Description
-app/main.py	FastAPI application, endpoints and request handling
-app/fees.py	Transfer fee calculation
-app/web/	Frontend interface (HTML, CSS and JavaScript)
-db/schema.sql	Database tables, relationships, constraints and indexes
-db/seed.sql	Sample customers, recipients and transfers
-db/queries.sql	SQL reporting queries
-tests/	Automated tests for application and database functionality
-.github/workflows/ci.yml	GitHub Actions CI workflow
-Dockerfile	API container configuration
-docker-compose.yml	API and PostgreSQL service orchestration
-.env.example	Example environment configuration
-pyproject.toml	Project and tool configuration
-requirements.txt	Application dependencies
-requirements-dev.txt	Development and testing dependencies
-README.md	Project documentation
+The repository is organized into four main areas:
 
-The separation keeps database definitions and reporting queries independent of the application code, making the database easier to inspect, maintain, and extend.
+**Application**
+
+| File or folder | Purpose |
+|---|---|
+| `app/main.py` | API endpoints and request handling |
+| `app/fees.py` | Transfer fee calculation |
+| `app/web/` | HTML, CSS and JavaScript frontend |
+
+**Database**
+
+| File | Purpose |
+|---|---|
+| `db/schema.sql` | Tables, relationships, constraints and indexes |
+| `db/seed.sql` | Sample database records |
+| `db/queries.sql` | SQL reporting queries |
+
+**Testing and automation**
+
+| File or folder | Purpose |
+|---|---|
+| `tests/` | Automated tests |
+| `.github/workflows/ci.yml` | GitHub Actions workflow |
+
+**Deployment and configuration**
+
+| File | Purpose |
+|---|---|
+| `Dockerfile` | API container configuration |
+| `docker-compose.yml` | API and PostgreSQL orchestration |
+| `.env.example` | Environment variable template |
+| `pyproject.toml` | Project and tool configuration |
+| `requirements.txt` | Application dependencies |
+| `requirements-dev.txt` | Development dependencies |
+| `README.md` | Project documentation |
+
 
 Engineering decisions and trade-offs
 
