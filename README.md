@@ -342,51 +342,26 @@ This provides an automated check that the application remains buildable and that
 
 Project structure
 
-The repository is organized to keep application logic, database implementation, tests, and deployment configuration separate.
+The repository follows a modular structure that separates application logic, database resources, automated tests, and deployment configuration.
 
-wiremit-gt-practical/
-│
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-│
-├── app/
-│   ├── main.py
-│   ├── fees.py
-│   └── web/
-│       ├── index.html
-│       ├── styles.css
-│       └── app.js
-│
-├── db/
-│   ├── schema.sql
-│   ├── seed.sql
-│   └── queries.sql
-│
-├── tests/
-│
-├── .dockerignore
-├── .env.example
-├── .gitignore
-├── Dockerfile
-├── docker-compose.yml
-├── pyproject.toml
-├── requirements.txt
-├── requirements-dev.txt
-└── README.md
-
-Directory / file	Responsibility
-app/main.py	API endpoints, validation, and error handling
+Path	Description
+app/main.py	FastAPI application, endpoints and request handling
 app/fees.py	Transfer fee calculation
-app/web/	Lightweight web interface
-db/schema.sql	Database tables, constraints, relationships, and indexes
-db/seed.sql	Sample database records
-db/queries.sql	Operational reporting queries
-tests/	Automated application and database tests
-.github/workflows/ci.yml	Continuous integration workflow
-Dockerfile	API container image
-docker-compose.yml	Application and database orchestration
-.env.example	Environment variable template
+app/web/	Frontend interface (HTML, CSS and JavaScript)
+db/schema.sql	Database tables, relationships, constraints and indexes
+db/seed.sql	Sample customers, recipients and transfers
+db/queries.sql	SQL reporting queries
+tests/	Automated tests for application and database functionality
+.github/workflows/ci.yml	GitHub Actions CI workflow
+Dockerfile	API container configuration
+docker-compose.yml	API and PostgreSQL service orchestration
+.env.example	Example environment configuration
+pyproject.toml	Project and tool configuration
+requirements.txt	Application dependencies
+requirements-dev.txt	Development and testing dependencies
+README.md	Project documentation
+
+The separation keeps database definitions and reporting queries independent of the application code, making the database easier to inspect, maintain, and extend.
 
 Engineering decisions and trade-offs
 
